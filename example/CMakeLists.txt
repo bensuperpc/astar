@@ -20,8 +20,8 @@ function(add_example NAME)
   add_dependencies(run-examples "run_${NAME}")
 endfunction()
 
-add_example(basic_example)
-add_example(debug_example)
-add_example(basic_fast_example)
+# add_example(basic_example)
+# add_example(debug_example)
+# add_example(basic_fast_example)
 
-add_folders(Example)
+# add_folders(Example)
