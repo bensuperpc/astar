@@ -74,36 +74,36 @@ class Node {
 };
 
 namespace Heuristic {
-static inline Vec2i deltaVec(const Vec2i& source, const Vec2i& target) noexcept {
-    return {std::abs(source.x - target.x), std::abs(source.y - target.y)};
+static inline Vec2i deltaVec(const Vec2i& start, const Vec2i& target) noexcept {
+    return {std::abs(start.x - target.x), std::abs(start.y - target.y)};
 }
 
-static inline uint32_t manhattan(const Vec2i& source, const Vec2i& target, const uint32_t weight) noexcept {
-    auto delta = deltaVec(source, target);
+static inline uint32_t manhattan(const Vec2i& start, const Vec2i& target, const uint32_t weight) noexcept {
+    auto delta = deltaVec(start, target);
     return weight * (delta.x + delta.y);
 }
 
-static inline uint32_t octagonal(const Vec2i& source, const Vec2i& target, const uint32_t weight) noexcept {
-    auto delta = deltaVec(source, target);
+static inline uint32_t octagonal(const Vec2i& start, const Vec2i& target, const uint32_t weight) noexcept {
+    auto delta = deltaVec(start, target);
     return weight * (delta.x + delta.y) + (-6) * std::min(delta.x, delta.y);
 }
 
-static inline uint32_t euclidean(const Vec2i& source, const Vec2i& target, const uint32_t weight) noexcept {
-    auto delta = deltaVec(source, target);
+static inline uint32_t euclidean(const Vec2i& start, const Vec2i& target, const uint32_t weight) noexcept {
+    auto delta = deltaVec(start, target);
     return weight * static_cast<uint32_t>(std::sqrt(std::pow(delta.x, 2) + std::pow(delta.y, 2)));
 }
 
-static inline uint32_t chebyshev(const Vec2i& source, const Vec2i& target, const uint32_t weight) noexcept {
-    auto delta = deltaVec(source, target);
+static inline uint32_t chebyshev(const Vec2i& start, const Vec2i& target, const uint32_t weight) noexcept {
+    auto delta = deltaVec(start, target);
     return weight * std::max(delta.x, delta.y);
 }
 
-static inline uint32_t euclideanNoSQR(const Vec2i& source, const Vec2i& target, const uint32_t weight) noexcept {
-    auto delta = deltaVec(source, target);
+static inline uint32_t euclideanNoSQR(const Vec2i& start, const Vec2i& target, const uint32_t weight) noexcept {
+    auto delta = deltaVec(start, target);
     return weight * static_cast<uint32_t>(std::pow(delta.x, 2) + std::pow(delta.y, 2));
 }
 
-static constexpr uint32_t dijkstra([[maybe_unused]] const Vec2i& source,
+static constexpr uint32_t dijkstra([[maybe_unused]] const Vec2i& start,
                                    [[maybe_unused]] const Vec2i& target,
                                    const uint32_t weight = 0) noexcept {
     return 0;
@@ -159,13 +159,13 @@ class AStarVirtual {
     std::function<void(Node<CoordinateType>*)> _debugOpenNode;
 };
 
+using IsWalkableFn = std::function<bool(Vec2i)>;
 template <IntegerType CoordinateType = uint32_t, bool enableDebug = false>
 class AStar final : public AStarVirtual<CoordinateType, enableDebug> {
    public:
     explicit AStar() {}
-
-    std::vector<Vec2i> findPath(const Vec2i source, const Vec2i& target) {
-        if (target.x < 0 || target.x >= _worldSize.x || target.y < 0 || target.y >= _worldSize.y) {
+    std::vector<Vec2i> findPath(const Vec2i start, const Vec2i target, const Vec2i worldSize, IsWalkableFn isWalkable) {
+        if (target.x < 0 || target.x >= worldSize.x || target.y < 0 || target.y >= worldSize.y) {
             return {};
         }
 
@@ -178,8 +178,8 @@ class AStar final : public AStarVirtual<CoordinateType, enableDebug> {
         std::unordered_map<Vec2i, Node<CoordinateType>*, Vec2i::hash> openNodeMap;
         std::unordered_map<Vec2i, Node<CoordinateType>*, Vec2i::hash> closedNodeMap;
 
-        openNodeVecPQueue.push(new Node<CoordinateType>(source));
-        openNodeMap.insert({source, openNodeVecPQueue.top()});
+        openNodeVecPQueue.push(new Node<CoordinateType>(start));
+        openNodeMap.insert({start, openNodeVecPQueue.top()});
 
         while (!openNodeVecPQueue.empty()) {
             currentNode = openNodeVecPQueue.top();
@@ -199,7 +199,7 @@ class AStar final : public AStarVirtual<CoordinateType, enableDebug> {
             for (size_t i = 0; i < AStarVirtual<CoordinateType, enableDebug>::_directionsCount; ++i) {
                 Vec2i newPos = currentNode->pos + AStarVirtual<CoordinateType, enableDebug>::_directions[i];
 
-                if (_obstacles.contains(newPos)) {
+                if (!isWalkable(newPos)) {
                     continue;
                 }
 
@@ -207,7 +207,7 @@ class AStar final : public AStarVirtual<CoordinateType, enableDebug> {
                     continue;
                 }
 
-                if (newPos.x < 0 || newPos.x >= _worldSize.x || newPos.y < 0 || newPos.y >= _worldSize.y) {
+                if (newPos.x < 0 || newPos.x >= worldSize.x || newPos.y < 0 || newPos.y >= worldSize.y) {
                     continue;
                 }
 
@@ -251,17 +251,7 @@ class AStar final : public AStarVirtual<CoordinateType, enableDebug> {
 
         return path;
     }
-
-    void addObstacle(const Vec2i& pos) { _obstacles.insert(pos); }
-    void removeObstacle(const Vec2i& pos) { _obstacles.erase(pos); }
-    std::unordered_set<Vec2i, Vec2i::hash>& getObstacles() noexcept { return _obstacles; }
-
-    void clear() { _obstacles.clear(); }
-    void setWorldSize(const Vec2i& worldSize_) noexcept { _worldSize = worldSize_; }
-
    private:
-    std::unordered_set<Vec2i, Vec2i::hash> _obstacles;
-    Vec2i _worldSize = {0, 0};
 };
 
 // Fast AStar are faster than normal AStar but use more ram and direct access to the map
@@ -271,7 +261,7 @@ class AStarFast final : public AStarVirtual<CoordinateType, enableDebug> {
     explicit AStarFast() : _isObstacleFunction([](MapElementType value) { return value == 1; }) {}
 
     // Same as AStar::findPath() but use direct access to the map
-    std::vector<Vec2i> findPath(const Vec2i& source, const Vec2i& target, const std::vector<MapElementType>& map, const Vec2i& worldSize) {
+    std::vector<Vec2i> findPath(const Vec2i& start, const Vec2i& target, const std::vector<MapElementType>& map, const Vec2i& worldSize) {
         if (target.x < 0 || target.x >= worldSize.x || target.y < 0 || target.y >= worldSize.y) {
             return {};
         }
@@ -284,8 +274,8 @@ class AStarFast final : public AStarVirtual<CoordinateType, enableDebug> {
         std::unordered_map<Vec2i, Node<CoordinateType>*, Vec2i::hash> openNodeMap;
         std::unordered_map<Vec2i, Node<CoordinateType>*, Vec2i::hash> closedNodeMap;
 
-        openNodeVecPQueue.push(new Node<CoordinateType>(source));
-        openNodeMap.insert({source, openNodeVecPQueue.top()});
+        openNodeVecPQueue.push(new Node<CoordinateType>(start));
+        openNodeMap.insert({start, openNodeVecPQueue.top()});
 
         while (!openNodeVecPQueue.empty()) {
             currentNode = openNodeVecPQueue.top();
