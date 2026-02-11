@@ -8,15 +8,10 @@
 
 #include <algorithm>
 #include <cmath>
-#include <concepts>
 #include <cstdint>
 #include <functional>
-#include <iostream>
-#include <memory>
 #include <queue>
-#include <string>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 template <typename CoordinateType>
@@ -121,6 +116,9 @@ class AStarVirtual {
           _debugCurrentNode([](Node<CoordinateType>*) {}),
           _debugOpenNode([](Node<CoordinateType>*) {}) {
         _directions = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
+        _movementCostFn = [this](Vec2i, Vec2i) {
+            return static_cast<CoordinateType>(_mouvemementCost);
+        };
     }
     void setHeuristic(const std::function<uint32_t(Vec2i, Vec2i, uint32_t)>& heuristic) {
         _heuristicFunction = std::bind(heuristic, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3);
@@ -142,6 +140,10 @@ class AStarVirtual {
         _directionsCount = static_cast<size_t>(directions.size());
     }
 
+    void setMovementCostFn(const std::function<CoordinateType(Vec2i from, Vec2i to)>& fn) noexcept {
+        _movementCostFn = fn;
+    }
+
     std::vector<Vec2i>& getDirections() noexcept { return _directions; }
 
     void setDebugCurrentNode(const std::function<void(Node<CoordinateType>*)>& debugCurrentNode) noexcept { _debugCurrentNode = debugCurrentNode; }
@@ -149,6 +151,7 @@ class AStarVirtual {
 
    protected:
     std::function<uint32_t(Vec2i, Vec2i, uint32_t)> _heuristicFunction;
+    std::function<CoordinateType(Vec2i from, Vec2i to)> _movementCostFn;
     std::vector<Vec2i> _directions;
     size_t _directionsCount;
     CoordinateType _heuristicWeight;
@@ -211,7 +214,10 @@ class AStar final : public AStarVirtual<CoordinateType, enableDebug> {
                     continue;
                 }
 
-                CoordinateType nextCost = currentNode->pathCost + AStarVirtual<CoordinateType, enableDebug>::_mouvemementCost;
+                CoordinateType nextCost =
+                    currentNode->pathCost +
+                    AStarVirtual<CoordinateType, enableDebug>::_movementCostFn(currentNode->pos,
+                                                                               newPos);
                 Node<CoordinateType>* nextNode = openNodeMap.find(newPos) != openNodeMap.end() ? openNodeMap[newPos] : nullptr;
 
                 if (nextNode == nullptr) {
@@ -307,7 +313,10 @@ class AStarFast final : public AStarVirtual<CoordinateType, enableDebug> {
                     continue;
                 }
 
-                CoordinateType nextCost = currentNode->pathCost + AStarVirtual<CoordinateType, enableDebug>::_mouvemementCost;
+                CoordinateType nextCost =
+                    currentNode->pathCost +
+                    AStarVirtual<CoordinateType, enableDebug>::_movementCostFn(currentNode->pos,
+                                                                               newPos);
                 Node<CoordinateType>* nextNode = openNodeMap.find(newPos) != openNodeMap.end() ? openNodeMap[newPos] : nullptr;
                 if (nextNode == nullptr) {
                     nextNode = new Node<CoordinateType>(newPos, currentNode);
